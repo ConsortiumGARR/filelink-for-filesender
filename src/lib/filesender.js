@@ -412,7 +412,7 @@
   function pickDownloadUrl(transfer) {
     const list = (transfer && transfer.recipients) || [];
     const r = list.find(
-      (x) => typeof x.download_url === 'string' && /^https?:\/\//i.test(x.download_url),
+      (x) => typeof x.download_url === 'string' && /^https:\/\//i.test(x.download_url),
     );
     return r ? r.download_url : null;
   }
@@ -504,6 +504,13 @@
       await fileComplete(account, transfer, tfile);
       const done = await transferComplete(account, transfer);
       const url = pickDownloadUrl(done) || pickDownloadUrl(transfer);
+      // An http:// link would send its token in clear text: the transfer is deleted
+      // like after any other failure.
+      if (!url) {
+        const err = new Error('FileSender: no https download link');
+        err.code = 'no_download_url';
+        throw err;
+      }
       const serverExpires = expiresOf(done) || expiresOf(transfer) || expires;
       return {
         url,

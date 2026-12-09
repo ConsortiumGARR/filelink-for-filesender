@@ -278,10 +278,26 @@ function errorResult(e) {
   if (e && /file_name_invalid/.test(e.code || '')) return { error: t('errFileName') };
   if (e && /extension_not_allowed/.test(e.code || '')) return { error: t('errFileExtension', '') };
   if (e && /bad_email/.test(e.code || '')) return { error: t('errBadEmail') };
+  if (e && e.code === 'no_download_url') return { error: t('errNoUrl') };
   return { error: t('errUpload', e && e.message ? e.message : String(e)) };
 }
 
+// The abort controller is registered before the first await: an abort that arrives
+// while the configuration is still loading must not be lost.
 browser.cloudFile.onFileUpload.addListener(async (account, fileInfo, tab, related) => {
+  const controller = new AbortController();
+  const key = uploadKey(account.id, fileInfo.id);
+  activeUploads.set(key, controller);
+  updateKeepAlive();
+  try {
+    return await handleUpload(account, fileInfo, tab, related, controller.signal);
+  } finally {
+    activeUploads.delete(key);
+    updateKeepAlive();
+  }
+});
+
+async function handleUpload(account, fileInfo, tab, related, signal) {
   log(
     'onFileUpload',
     fileInfo.name,
@@ -293,6 +309,7 @@ browser.cloudFile.onFileUpload.addListener(async (account, fileInfo, tab, relate
     related ? 'related ' + related.url + ' dataChanged ' + related.dataChanged : '',
   );
   const cfg = await loadConfig(account.id);
+  if (signal.aborted) return { aborted: true };
   if (!cfg) {
     log('not configured');
     return { error: t('errNotConfigured') };
@@ -328,6 +345,7 @@ browser.cloudFile.onFileUpload.addListener(async (account, fileInfo, tab, relate
   } catch (e) {
     warn('instance config unavailable', errText(e));
   }
+  if (signal.aborted) return { aborted: true };
   if (inst && inst.maxTransferSize && fileInfo.data.size > inst.maxTransferSize) {
     log('file too large', fileInfo.data.size, '>', inst.maxTransferSize);
     return { error: t('errTooLarge') };
@@ -338,16 +356,12 @@ browser.cloudFile.onFileUpload.addListener(async (account, fileInfo, tab, relate
     return { error: bad.code === 'extension' ? t('errFileExtension', bad.ext) : t('errFileName') };
   }
 
-  const controller = new AbortController();
-  const key = uploadKey(account.id, fileInfo.id);
-  activeUploads.set(key, controller);
-  updateKeepAlive();
   const fsAccount = {
     baseUrl: cfg.baseUrl,
     username: cfg.username,
     from: cfg.from,
     apikey: cfg.apikey,
-    signal: controller.signal,
+    signal,
   };
   const name = fileInfo.name;
 
@@ -400,7 +414,7 @@ browser.cloudFile.onFileUpload.addListener(async (account, fileInfo, tab, relate
       choice = sanitizeChoice(null, cfg, inst);
       if (reason) notify(reason);
     }
-    if (controller.signal.aborted) return { aborted: true };
+    if (signal.aborted) return { aborted: true };
 
     let encryption = null;
     if (choice.password || enc.mandatory) {
@@ -455,11 +469,8 @@ browser.cloudFile.onFileUpload.addListener(async (account, fileInfo, tab, relate
     }
     warn('upload error', errText(e), String((e && e.stack) || ''));
     return errorResult(e);
-  } finally {
-    activeUploads.delete(key);
-    updateKeepAlive();
   }
-});
+}
 
 browser.cloudFile.onFileUploadAbort.addListener(async (account, fileId) => {
   log('onFileUploadAbort', fileId, 'account', account.id);

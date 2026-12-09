@@ -552,6 +552,20 @@ step(function () {
   );
 });
 
+// 9b. abort while the configuration is still loading -> aborted, nothing uploaded
+step(function () {
+  reset(baseConfig());
+  start('k3', file(170, 'k3.txt'));
+  S.listeners.abort({ id: 'acc1' }, 170);
+});
+step(function () {
+  check(
+    'abort before setup -> aborted',
+    S.results.k3 && S.results.k3.aborted && S.uploads.length === 0,
+    [S.results, S.uploads],
+  );
+});
+
 // 10. invalid password submitted -> error
 step(function () {
   reset(baseConfig({ askOptions: true }));

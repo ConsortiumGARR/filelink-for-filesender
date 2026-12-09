@@ -24,7 +24,7 @@
     "message": "The file name contains characters not allowed by this FileSender instance. Rename the file and try again."
   },
   "errNoUrl": {
-    "message": "Upload completed, but FileSender did not return a download link."
+    "message": "FileSender did not return an https download link: the upload was cancelled."
   },
   "errUpload": {
     "message": "Upload error: $ERR$",

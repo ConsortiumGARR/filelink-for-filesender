@@ -7,6 +7,9 @@
   const LOWER = 'abcdefghijklmnopqrstuvwxyz';
   const DIGITS = '0123456789';
   const SPECIAL = '!@#$%^&*()-_=+[]{};:,.?';
+  // The lengths come from the instance configuration: an absurd value must not freeze
+  // the page. A minimum above it is still enforced by checkPassword.
+  const MAX_GENERATED_LENGTH = 256;
 
   function bytesToB64(bytes) {
     let bin = '';
@@ -20,9 +23,12 @@
     return out;
   }
 
+  // Uniform in [0, n) by rejection sampling on 32 bits: one byte would leave no
+  // acceptable value at all for n > 256.
   function randomIndex(n) {
-    const limit = 256 - (256 % n);
-    const b = new Uint8Array(1);
+    const range = 0x100000000;
+    const limit = range - (range % n);
+    const b = new Uint32Array(1);
     do {
       crypto.getRandomValues(b);
     } while (b[0] >= limit);
@@ -42,7 +48,10 @@
 
   function generatePassword(rules) {
     rules = rules || {};
-    const len = Math.max(rules.generatedPasswordLength || 0, rules.minPasswordLength || 0, 16);
+    const len = Math.min(
+      Math.max(rules.generatedPasswordLength || 0, rules.minPasswordLength || 0, 16),
+      MAX_GENERATED_LENGTH,
+    );
     const all = UPPER + LOWER + DIGITS + SPECIAL;
     const chars = [UPPER, LOWER, DIGITS, SPECIAL].map((set) => set[randomIndex(set.length)]);
     while (chars.length < len) chars.push(all[randomIndex(all.length)]);

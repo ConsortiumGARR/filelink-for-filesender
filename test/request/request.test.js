@@ -39,7 +39,7 @@ function abortSignal(s) {
   s.listeners.forEach((fn) => fn());
 }
 
-const F = { queue: [], calls: 0, init: null };
+const F = { queue: [], calls: 0, init: null, methods: [] };
 function resp(status, body, headers, type) {
   return {
     ok: status >= 200 && status < 300,
@@ -47,11 +47,13 @@ function resp(status, body, headers, type) {
     type: type || 'basic',
     headers: { get: (k) => (headers || {})[k] || null },
     text: () => Promise.resolve(body || ''),
+    json: () => Promise.resolve(JSON.parse(body || '{}')),
   };
 }
 globalThis.fetch = (url, init) => {
   F.calls++;
   F.init = init;
+  F.methods.push(((init && init.method) || 'GET') + ' ' + url.split('?')[0]);
   const next = F.queue.shift();
   if (!next) return Promise.reject(new Error('no more responses'));
   if (next.error) {
@@ -70,6 +72,7 @@ const acc = { baseUrl: 'https://fs.example.org/rest.php', username: 'u', apikey:
 function reset(queue) {
   F.queue = queue;
   F.calls = 0;
+  F.methods = [];
   T.timers = [];
   T.delays = [];
 }
@@ -203,13 +206,33 @@ test('only a FileSender error code reaches the error message', async () => {
   }
 });
 
-test('a download url without an http(s) scheme is ignored', () => {
+test('a download url without the https scheme is ignored', () => {
   const t = (url) => ({ recipients: [{ download_url: url }] });
   assert.equal(fs.pickDownloadUrl(t('data:text/html,x')), null);
+  assert.equal(fs.pickDownloadUrl(t('http://fs.example.org/?s=download&token=a')), null);
   assert.equal(
     fs.pickDownloadUrl(t('https://fs.example.org/?s=download&token=a')),
     'https://fs.example.org/?s=download&token=a',
   );
+});
+
+test('an http download link fails the upload and deletes the transfer', async () => {
+  const transfer = JSON.stringify({ id: 7, files: [{ id: 9, puid: 'p' }], recipients: [] });
+  const link = 'http://fs.example.org/?s=download&token=a';
+  reset([
+    { status: 200, body: JSON.stringify({ upload_chunk_size: 1024 }) },
+    { status: 200, body: transfer },
+    { status: 200, body: '' },
+    { status: 200, body: '' },
+    { status: 200, body: JSON.stringify({ recipients: [{ download_url: link }] }) },
+    { status: 200, body: '' },
+  ]);
+  const blob = new Blob(['hello']);
+  await assert.rejects(
+    fs.uploadFile(acc, blob, { name: 'a.txt', size: 5 }, { days: 1 }),
+    (e) => e.code === 'no_download_url',
+  );
+  assert.equal(F.methods.at(-1), 'DELETE https://fs.example.org/rest.php/transfer/7');
 });
 
 test('site_url is read from the instance configuration', () => {
