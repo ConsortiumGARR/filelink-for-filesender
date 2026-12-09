@@ -5,8 +5,8 @@ version = "0"
 requires-python = ">=3.12"
 
 [dependency-groups]
-dev = ["black==26.10.1", "ruff==0.17.1"]
-security = ["semgrep==1.182.0", "zizmor==1.31.1"]
+dev = ["black==26.10.1", "ruff==0.17.6"]
+security = ["semgrep==1.187.0", "zizmor==1.33.1"]
 
 [tool.black]
 line-length = 88
