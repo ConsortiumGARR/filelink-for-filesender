@@ -178,10 +178,11 @@ them, so a test can never run against a stale copy left over from a previous
   and break the classic-script shared-global-scope assumption the background scripts
   rely on (see Layout above). Scenarios: direct upload, terms, empty, too large, bad
   name, reuse long/short/invalid/changed/encrypted, options batch, cancel, window
-  closed, abort while pending, bad password, ignored options, credential check, cleanup
-  of unsent mails, redaction, window centering, two accounts with the same file id,
-  link of another server or path, base URL alias, site_url warning, insecure instance
-  config, scheme case. Add a step to `scenarios.js` when you add a branch.
+  closed, abort while pending, abort before setup, bad password, ignored options,
+  credential check, cleanup of unsent mails, redaction, window centering, two accounts
+  with the same file id, link of another server or path, base URL alias, site_url
+  warning, insecure instance config, scheme case. Add a step to `scenarios.js` when
+  you add a branch.
 - Static analysis runs in CI only (`static-analysis` job in `test.yml`), since Semgrep
   downloads its rulesets: Semgrep with `p/javascript`, `p/python` and `p/secrets`, and
   zizmor on the workflows and the Dependabot config. Both fail the build on any
@@ -235,7 +236,9 @@ This is the core invariant; the differential tests exist to pin it down. Do not
   roundtriptoken?}.
 - `PUT /file/{id}` -- signed, JSON {complete:true}.
 - `PUT /transfer/{id}` -- signed, JSON {complete:true}; the response's
-  recipients[].download_url is the link to return.
+  recipients[].download_url is the link to return. Only an `https://` link is accepted:
+  otherwise the upload fails and the transfer is deleted (its token would travel in
+  clear text).
 - On any failure, best-effort `DELETE /transfer/{id}`, sent WITHOUT the abort signal
   (otherwise an aborted upload would also cancel its own cleanup).
 - `puid` and `id` are always SERVER-assigned. Never invent them.
@@ -441,7 +444,8 @@ This is the core invariant; the differential tests exist to pin it down. Do not
 ## Abort
 
 - An in-memory `Map<uploadKey(accountId, fileId), AbortController>` in
-  `src/background/background.js`.
+  `src/background/background.js`, filled before the first `await` of onFileUpload, so
+  an abort that arrives while the configuration is loading is never lost.
 - `onFileUploadAbort` aborts it, removes the file from a pending options window and
   closes a pending reuse question; the signal is threaded into fetch via
   `account.signal`; on AbortError return `{aborted:true}`.

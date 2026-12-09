@@ -78,3 +78,10 @@ test('generated passwords always satisfy the rules', () => {
     assert.equal(FC.checkPassword(g, rules).length, 0, g);
   }
 });
+
+test('a generated password longer than 256 is capped, never hangs', () => {
+  for (const rules of [{ generatedPasswordLength: 257 }, { minPasswordLength: 100000 }]) {
+    const g = FC.generatePassword(rules);
+    assert.equal(g.length, 256);
+  }
+});
